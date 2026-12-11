@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Free P2P Chat App</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: system-ui, -apple-system, sans-serif;
+            background-color: #121212;
+            color: #ffffff;
+            display: flex;
+            justify-content: center;
+            height: 100vh;
+        }
+        .app-container {
+            width: 100%;
+            max-width: 500px;
+            background: #1e1e24;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            border-left: 1px solid #333;
+            border-right: 1px solid #333;
+        }
+        header {
+            padding: 15px;
+            background: #25252d;
+            border-bottom: 1px solid #333;
+        }
+        h2 { margin: 0 0 10px; font-size: 18px; color: #00e676; }
+        .id-box {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 10px;
+            font-size: 13px;
+            align-items: center;
+            background: #121212;
+            padding: 8px 10px;
+            border-radius: 6px;
+        }
+        .id-box span {
+            flex: 1;
+            font-family: monospace;
+            color: #00f2fe;
+            word-break: break-all;
+        }
+        .connect-bar {
+            display: flex;
+            gap: 8px;
+        }
+        input {
+            padding: 10px;
+            border-radius: 6px;
+            border: 1px solid #444;
+            background: #121212;
+            color: white;
+            outline: none;
+            font-size: 14px;
+        }
+        .connect-bar input { flex: 1; }
+        button {
+            padding: 10px 14px;
+            border: none;
+            border-radius: 6px;
+            background: #00e676;
+            color: #121212;
+            font-weight: bold;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        button:hover { opacity: 0.9; }
+        button.secondary { background: #3a3a45; color: white; }
+        #status {
+            font-size: 12px;
+            color: #aaa;
+            margin-top: 8px;
+        }
+        #messages {
+            flex: 1;
+            padding: 15px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .msg {
+            max-width: 78%;
+            padding: 10px 14px;
+            border-radius: 14px;
+            font-size: 15px;
+            line-height: 1.4;
+            word-wrap: break-word;
+        }
+        .msg.me {
+            align-self: flex-end;
+            background: #00e676;
+            color: #121212;
+            border-bottom-right-radius: 2px;
+        }
+        .msg.them {
+            align-self: flex-start;
+            background: #2f2f3a;
+            color: #ffffff;
+            border-bottom-left-radius: 2px;
+        }
+        .msg.system {
+            align-self: center;
+            background: transparent;
+            color: #888;
+            font-size: 12px;
+        }
+        .chat-input-area {
+            display: flex;
+            gap: 8px;
+            padding: 12px;
+            background: #25252d;
+            border-top: 1px solid #333;
+        }
+        .chat-input-area input { flex: 1; }
+    </style>
+</head>
+<body>
+
+<div class="app-container">
+    <header>
+        <h2>Free P2P Chat</h2>
+        <div class="id-box">
+            <strong>Your ID:</strong>
+            <span id="myId">Generating...</span>
+            <button class="secondary" onclick="copyId()">Copy</button>
+        </div>
+        <div class="connect-bar">
+            <input type="text" id="friendIdInput" placeholder="Paste friend's ID here...">
+            <button onclick="connectToFriend()">Connect</button>
+        </div>
+        <div id="status">Status: Waiting for connection...</div>
+    </header>
+
+    <div id="messages">
+        <div class="msg system">Share your ID with a friend, or paste theirs above to start chatting for free.</div>
+    </div>
+
+    <div class="chat-input-area">
+        <input type="text" id="msgInput" placeholder="Type a message..." disabled>
+        <button id="sendBtn" onclick="sendMessage()" disabled>Send</button>
+    </div>
+</div>
+
+<!-- Free PeerJS Library via CDN -->
+<script src="https://unpkg.com"></script>
+
+<script>
+    const myIdEl = document.getElementById('myId');
+    const friendIdInput = document.getElementById('friendIdInput');
+    const statusEl = document.getElementById('status');
+    const messagesEl = document.getElementById('messages');
+    const msgInput = document.getElementById('msgInput');
+    const sendBtn = document.getElementById('sendBtn');
+
+    // Create a clean short random ID for easier sharing
+    const shortId = 'user-' + Math.random().toString(36).substring(2, 8);
+    const peer = new Peer(shortId);
+    let conn = null;
+
+    // Display generated ID
+    peer.on('open', (id) => {
+        myIdEl.textContent = id;
+    });
+
+    // Receive incoming connection from a friend
+    peer.on('connection', (incomingConn) => {
+        conn = incomingConn;
+        setupConnection();
+    });
+
+    peer.on('error', (err) => {
+        statusEl.textContent = 'Error: ' + err.type;
+    });
+
+    // Initiate connection to a friend
+    function connectToFriend() {
+        const friendId = friendIdInput.value.trim();
+        if (!friendId || friendId === peer.id) return;
+        statusEl.textContent = 'Status: Connecting...';
+        conn = peer.connect(friendId);
+        setupConnection();
+    }
+
+    function setupConnection() {
+        conn.on('open', () => {
+            statusEl.textContent = 'Status: Connected to ' + conn.peer;
+            statusEl.style.color = '#00e676';
+            msgInput.disabled = false;
+            sendBtn.disabled = false;
+            addMessage('Connected! Messages are encrypted peer-to-peer.', 'system');
+        });
+
+        conn.on('data', (data) => {
+            addMessage(data, 'them');
+        });
+
+        conn.on('close', () => {
+            statusEl.textContent = 'Status: Disconnected';
+            statusEl.style.color = '#ff5252';
+            msgInput.disabled = true;
+            sendBtn.disabled = true;
+            addMessage('Friend disconnected.', 'system');
+        });
+    }
+
+    function sendMessage() {
+        const text = msgInput.value.trim();
+        if (!text || !conn || !conn.open) return;
+        conn.send(text);
+        addMessage(text, 'me');
+        msgInput.value = '';
+    }
+
+    function addMessage(text, type) {
+        const div = document.createElement('div');
+        div.className = 'msg ' + type;
+        div.textContent = text;
+        messagesEl.appendChild(div);
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    function copyId() {
+        navigator.clipboard.writeText(myIdEl.textContent);
+        statusEl.textContent = 'Status: ID copied to clipboard!';
+    }
+
+    msgInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') sendMessage();
+    });
+</script>
+
+</body>
+</html>
