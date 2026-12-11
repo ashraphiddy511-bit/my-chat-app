@@ -149,8 +149,13 @@
     </div>
 </div>
 
-<!-- Reliable jsDelivr CDN for PeerJS -->
+<!-- Full PeerJS file URL with automatic fallback -->
 <script src="https://jsdelivr.net"></script>
+<script>
+    if (typeof Peer === 'undefined') {
+        document.write('<script src="https://unpkg.com"><\/script>');
+    }
+</script>
 
 <script>
     const myIdEl = document.getElementById('myId');
@@ -160,13 +165,16 @@
     const msgInput = document.getElementById('msgInput');
     const sendBtn = document.getElementById('sendBtn');
 
-    if (typeof Peer === 'undefined') {
-        myIdEl.textContent = 'Library failed to load';
-        statusEl.textContent = 'Error: Check internet connection or CDN block.';
-    } else {
+    window.addEventListener('load', () => {
+        if (typeof Peer === 'undefined') {
+            myIdEl.textContent = 'Library failed to load';
+            statusEl.textContent = 'Error: Check internet connection or CDN block.';
+            return;
+        }
+
         const shortId = 'user-' + Math.random().toString(36).substring(2, 8);
         const peer = new Peer(shortId, {
-            debug: 2,
+            debug: 1,
             config: {
                 iceServers: [
                     { urls: 'stun:https://google.com' },
@@ -190,7 +198,7 @@
 
         peer.on('error', (err) => {
             myIdEl.textContent = 'Connection Error';
-            statusEl.textContent = 'Error: ' + err.type + ' (' + err.message + ')';
+            statusEl.textContent = 'Error: ' + err.type;
             statusEl.style.color = '#ff5252';
         });
 
@@ -231,7 +239,7 @@
             addMessage(text, 'me');
             msgInput.value = '';
         };
-    }
+    });
 
     function addMessage(text, type) {
         const div = document.createElement('div');
