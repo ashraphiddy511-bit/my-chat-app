@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Free P2P Chat App</title>
+    <title>Free P2P Chat</title>
     <style>
         * { box-sizing: border-box; }
         body {
@@ -129,14 +129,14 @@
         <h2>Free P2P Chat</h2>
         <div class="id-box">
             <strong>Your ID:</strong>
-            <span id="myId">Generating...</span>
+            <span id="myId">Connecting to server...</span>
             <button class="secondary" onclick="copyId()">Copy</button>
         </div>
         <div class="connect-bar">
             <input type="text" id="friendIdInput" placeholder="Paste friend's ID here...">
             <button onclick="connectToFriend()">Connect</button>
         </div>
-        <div id="status">Status: Waiting for connection...</div>
+        <div id="status">Status: Initializing...</div>
     </header>
 
     <div id="messages">
@@ -149,8 +149,8 @@
     </div>
 </div>
 
-<!-- Free PeerJS Library via CDN -->
-<script src="https://unpkg.com"></script>
+<!-- Reliable jsDelivr CDN for PeerJS -->
+<script src="https://jsdelivr.net"></script>
 
 <script>
     const myIdEl = document.getElementById('myId');
@@ -160,63 +160,77 @@
     const msgInput = document.getElementById('msgInput');
     const sendBtn = document.getElementById('sendBtn');
 
-    // Create a clean short random ID for easier sharing
-    const shortId = 'user-' + Math.random().toString(36).substring(2, 8);
-    const peer = new Peer(shortId);
-    let conn = null;
+    if (typeof Peer === 'undefined') {
+        myIdEl.textContent = 'Library failed to load';
+        statusEl.textContent = 'Error: Check internet connection or CDN block.';
+    } else {
+        const shortId = 'user-' + Math.random().toString(36).substring(2, 8);
+        const peer = new Peer(shortId, {
+            debug: 2,
+            config: {
+                iceServers: [
+                    { urls: 'stun:https://google.com' },
+                    { urls: 'stun:https://google.com' }
+                ]
+            }
+        });
 
-    // Display generated ID
-    peer.on('open', (id) => {
-        myIdEl.textContent = id;
-    });
+        let conn = null;
 
-    // Receive incoming connection from a friend
-    peer.on('connection', (incomingConn) => {
-        conn = incomingConn;
-        setupConnection();
-    });
-
-    peer.on('error', (err) => {
-        statusEl.textContent = 'Error: ' + err.type;
-    });
-
-    // Initiate connection to a friend
-    function connectToFriend() {
-        const friendId = friendIdInput.value.trim();
-        if (!friendId || friendId === peer.id) return;
-        statusEl.textContent = 'Status: Connecting...';
-        conn = peer.connect(friendId);
-        setupConnection();
-    }
-
-    function setupConnection() {
-        conn.on('open', () => {
-            statusEl.textContent = 'Status: Connected to ' + conn.peer;
+        peer.on('open', (id) => {
+            myIdEl.textContent = id;
+            statusEl.textContent = 'Status: Ready to connect!';
             statusEl.style.color = '#00e676';
-            msgInput.disabled = false;
-            sendBtn.disabled = false;
-            addMessage('Connected! Messages are encrypted peer-to-peer.', 'system');
         });
 
-        conn.on('data', (data) => {
-            addMessage(data, 'them');
+        peer.on('connection', (incomingConn) => {
+            conn = incomingConn;
+            setupConnection();
         });
 
-        conn.on('close', () => {
-            statusEl.textContent = 'Status: Disconnected';
+        peer.on('error', (err) => {
+            myIdEl.textContent = 'Connection Error';
+            statusEl.textContent = 'Error: ' + err.type + ' (' + err.message + ')';
             statusEl.style.color = '#ff5252';
-            msgInput.disabled = true;
-            sendBtn.disabled = true;
-            addMessage('Friend disconnected.', 'system');
         });
-    }
 
-    function sendMessage() {
-        const text = msgInput.value.trim();
-        if (!text || !conn || !conn.open) return;
-        conn.send(text);
-        addMessage(text, 'me');
-        msgInput.value = '';
+        window.connectToFriend = function() {
+            const friendId = friendIdInput.value.trim();
+            if (!friendId || friendId === peer.id) return;
+            statusEl.textContent = 'Status: Connecting to ' + friendId + '...';
+            conn = peer.connect(friendId);
+            setupConnection();
+        };
+
+        function setupConnection() {
+            conn.on('open', () => {
+                statusEl.textContent = 'Status: Connected to ' + conn.peer;
+                statusEl.style.color = '#00e676';
+                msgInput.disabled = false;
+                sendBtn.disabled = false;
+                addMessage('Connected! Messages are encrypted peer-to-peer.', 'system');
+            });
+
+            conn.on('data', (data) => {
+                addMessage(data, 'them');
+            });
+
+            conn.on('close', () => {
+                statusEl.textContent = 'Status: Disconnected';
+                statusEl.style.color = '#ff5252';
+                msgInput.disabled = true;
+                sendBtn.disabled = true;
+                addMessage('Friend disconnected.', 'system');
+            });
+        }
+
+        window.sendMessage = function() {
+            const text = msgInput.value.trim();
+            if (!text || !conn || !conn.open) return;
+            conn.send(text);
+            addMessage(text, 'me');
+            msgInput.value = '';
+        };
     }
 
     function addMessage(text, type) {
